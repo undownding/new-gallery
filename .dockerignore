@@ -1,0 +1,16 @@
+*
+!app/
+!components/
+!lib/
+!public/
+!scripts/seed.mjs
+!scripts/postgres.sql
+!package.json
+!bun.lock
+!tsconfig.json
+!postcss.config.mjs
+!next.config.ts
+**/.env*
+**/*.pem
+**/*.key
+**/__pycache__/

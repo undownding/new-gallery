@@ -1,0 +1,88 @@
+name: new-gallery
+x-storage: &storage
+  PGHOST: db
+  PGDATABASE: gallery
+  PGUSER: gallery
+  PGPASSWORD: ${POSTGRES_PASSWORD:?run node scripts/setup-env.mjs}
+  S3_ENDPOINT: http://rustfs:9000
+  S3_BUCKET: gallery
+  S3_ACCESS_KEY_ID: ${RUSTFS_ACCESS_KEY:?required}
+  S3_SECRET_ACCESS_KEY: ${RUSTFS_SECRET_KEY:?required}
+x-image: &image
+  image: ${COMPOSE_PROJECT_NAME:-new-gallery}-app:local
+  build:
+    context: .
+    network: host
+    args:
+      HTTPS_PROXY: ${BUILD_PROXY:-}
+      HTTP_PROXY: ${BUILD_PROXY:-}
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: gallery
+      POSTGRES_USER: gallery
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U gallery -d gallery"]
+      interval: 4s
+      timeout: 3s
+      retries: 20
+  rustfs:
+    image: rustfs/rustfs:1.0.5
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ENABLE: "false"
+    volumes:
+      - objects:/data
+  seed:
+    <<: *image
+    environment: *storage
+    depends_on:
+      db:
+        condition: service_healthy
+      rustfs:
+        condition: service_started
+    volumes:
+      - ./data:/import:ro
+    command: ["node","scripts/seed.mjs"]
+    restart: "no"
+  app:
+    pull_policy: never
+    image: ${COMPOSE_PROJECT_NAME:-new-gallery}-app:local
+    restart: unless-stopped
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+      rustfs:
+        condition: service_started
+    env_file:
+      - .env.local
+    environment:
+      <<: *storage
+      HTTPS_PROXY: http://host.docker.internal:7890
+      GALLERY_LOGIN_FILE: /run/secrets/login-code
+    volumes:
+      - ./data/login-code:/run/secrets/login-code:ro
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    ports:
+      - "127.0.0.1:${GALLERY_PORT:-3210}:3000"
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 15s
+      timeout: 8s
+      retries: 6
+      start_period: 10s
+volumes:
+  database:
+  objects:

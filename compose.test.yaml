@@ -1,0 +1,27 @@
+services:
+  db:
+    volumes: !override
+      - type: tmpfs
+        target: /var/lib/postgresql
+  rustfs:
+    volumes: !override
+      - type: tmpfs
+        target: /data
+        tmpfs:
+          mode: 0777
+  seed:
+    image: ${GALLERY_TEST_IMAGE:-new-gallery-app:local}
+  app:
+    image: ${GALLERY_TEST_IMAGE:-new-gallery-app:local}
+    env_file: !reset []
+    environment:
+      GALLERY_PUBLIC_ORIGIN: https://pic.undownding.dev
+      GITHUB_CLIENT_ID: test-placeholder
+      GITHUB_CLIENT_SECRET: test-placeholder
+      OPENAI_API_KEY: local-test-placeholder
+      OPENAI_PROXY: http://127.0.0.1:1
+      NODE_OPTIONS: --require=/app/test-api.cjs
+    volumes:
+      - ./scripts/test-api.cjs:/app/test-api.cjs:ro
+    ports: !override
+      - "127.0.0.1:3211:3000"

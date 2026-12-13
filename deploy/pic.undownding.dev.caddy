@@ -1,0 +1,17 @@
+pic.undownding.dev {
+	tls {
+		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+		resolvers 8.8.8.8 8.8.4.4
+		# The host cannot consistently reach authoritative DNS over port 53.
+		# Allow Cloudflare time to publish the TXT before the CA verifies it.
+		propagation_delay 30s
+		propagation_timeout -1
+	}
+
+	respond /api/local* 404
+	request_body {
+		max_size 11MiB
+	}
+
+	reverse_proxy 127.0.0.1:3210
+}

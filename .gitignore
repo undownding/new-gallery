@@ -1,0 +1,53 @@
+# Local configuration and credentials
+.env*
+!/.env.example
+*.env
+.aws/
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+login-code
+
+# Gallery data and database backups
+data/
+backups/
+*.dump
+*.dump.*
+*.backup
+*.db
+*.db-*
+*.sqlite*
+*.sql.gz
+*.sql.zst
+/*.sql
+*.part
+
+# Dependencies and generated output
+node_modules/
+.next/
+out/
+dist/
+.turbo/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+__pycache__/
+*.py[cod]
+.venv/
+
+# Local tools and test output
+*.log
+*.bak
+*.swp
+*~
+coverage/
+playwright-report/
+test-results/
+.cache/
+.codex/
+.agents/
+.idea/
+.vscode/
+.DS_Store
