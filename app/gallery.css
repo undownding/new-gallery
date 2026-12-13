@@ -6,9 +6,12 @@
   --line: #2b2f35;
   --muted: #a3a9b3;
   --txt: #f6f8fb;
-  --mint: #6ce6c1;
-  --accent: #72ebc6;
-  --on: #092821;
+  --brand: #ff2442;
+  --primary: #e9163b;
+  --primary-hover: #ce1036;
+  --on-primary: white;
+  --accent-on-dark: #ff6176;
+  --accent: var(--accent-on-dark);
 }
 html[data-theme='light'] {
   color-scheme: light;
@@ -18,7 +21,7 @@ html[data-theme='light'] {
   --line: #dce1e7;
   --muted: #616875;
   --txt: #171a20;
-  --accent: #077459;
+  --accent: #ce1036;
 }
 body {
   background: var(--bg);
@@ -119,7 +122,7 @@ nav a.selected:after {
   height: 3px;
   border-radius: 3px;
   width: 25px;
-  background: var(--accent);
+  background: var(--brand);
   position: absolute;
   bottom: 11px;
   left: 50%;
@@ -165,13 +168,13 @@ nav a.selected:after {
   border-color: var(--muted);
 }
 .btn.primary {
-  background: var(--mint);
+  background: var(--primary);
   border-color: transparent;
-  color: var(--on);
+  color: var(--on-primary);
   font-weight: 650;
 }
 .btn.primary:not(:disabled):hover {
-  background: #94f6d7;
+  background: var(--primary-hover);
   border-color: transparent;
   transform: translateY(-1px);
 }
@@ -222,7 +225,7 @@ nav a.selected:after {
 }
 .hero h1 svg {
   width: 0.92em;
-  fill: #83fcd9;
+  fill: var(--accent-on-dark);
   transform: translateY(-0.2em);
 }
 .search {
@@ -264,8 +267,8 @@ nav a.selected:after {
   background: #ffffff0d;
 }
 .search:focus-within {
-  border-color: var(--mint);
-  box-shadow: 0 0 0 3px #6ce6c11c;
+  border-color: var(--accent-on-dark);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 20%, transparent);
 }
 .filters {
   margin: 28px 0 23px;
@@ -297,9 +300,9 @@ nav a.selected:after {
   background: var(--soft);
 }
 .chips button[aria-pressed='true'] {
-  background: var(--mint);
-  color: var(--on);
-  border-color: var(--mint);
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: var(--primary);
   font-weight: 650;
 }
 .tools {
@@ -425,14 +428,12 @@ nav a.selected:after {
   color: var(--accent);
 }
 .tile .added,
-.tile .added:hover {
-  color: var(--mint);
-}
+.tile .added:hover,
 .tile .icon:hover,
 .viewer .icon:hover,
 .overlay > .icon:hover {
   background: #11151ccc;
-  color: var(--mint);
+  color: var(--accent-on-dark);
 }
 .caption {
   position: absolute;
@@ -542,9 +543,8 @@ html[data-theme='light'] .studio-error {
   font-weight: 500;
   pointer-events: none;
 }
-.toast.success {
-  background: #b5f4dd;
-  color: #0a4635;
+.toast.success svg {
+  color: var(--brand);
 }
 .toast.error {
   padding: 10px 12px 10px 16px;
