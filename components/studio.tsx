@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useState, useRef } from 'react'
+import { useRouter } from 'next/navigation'
 import {
   ArrowLeft,
   ImagePlus,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react'
 import { mediaUrl, models, sizes, quality, type Work, type Asset } from '@/lib/types'
 import { useAccount } from './shell'
+type StudioError = { error: string; detail?: string; diagnostics?: string }
 export default function Studio({
   original,
   enabled,
@@ -23,6 +25,7 @@ export default function Studio({
   remix: boolean
 }) {
   const { user, login, notify } = useAccount()
+  const router = useRouter()
   const [prompt, setPrompt] = useState(remix ? '' : original?.text || ''),
     [refs, setRefs] = useState<Asset[]>((remix ? original?.media : original?.sources)?.slice(0, 8) || [])
   const [model, setModel] = useState<string>(models[0]),
@@ -30,17 +33,27 @@ export default function Studio({
     [level, setLevel] = useState('auto')
   const [busy, setBusy] = useState(false),
     [uploading, setUploading] = useState(false),
-    [error, setError] = useState('')
+    [error, setError] = useState<StudioError | null>(null)
   const [draft, setDraft] = useState(false),
     [files, setFiles] = useState<Asset[]>([]),
     [preview, setPreview] = useState(''),
     [result, setResult] = useState<Work | null>(null)
   const abort = useRef<AbortController | null>(null)
+  const errorPanel = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (error && errorPanel.current && errorPanel.current.getBoundingClientRect().bottom > innerHeight) {
+      errorPanel.current.scrollIntoView({ block: 'center' })
+    }
+  }, [error])
   const bucket = 'studio:' + locationKey(original, remix)
   useEffect(() => {
     const cached = sessionStorage.getItem(bucket)
     if (cached) setPrompt(cached)
   }, [bucket])
+  function fail(problem: StudioError) {
+    setError(problem)
+    notify(problem.error, 'error')
+  }
   async function upload(images: FileList | null, main: boolean) {
     if (!images?.length) return
     if (!user) {
@@ -49,22 +62,23 @@ export default function Studio({
     }
     const length = main ? files.length : refs.length
     if (images.length + length > 8) {
-      notify('最多上传 8 张图片')
+      fail({ error: '最多上传 8 张图片' })
       return
     }
     setUploading(true)
+    setError(null)
     try {
       for (const file of images) {
         if (file.size > 10 * 1024 * 1024) throw Error('单张图片不能超过 10 MB')
         const data = new FormData()
         data.append('file', file)
         const res = await fetch('/api/upload', { method: 'POST', body: data })
-        if (!res.ok) throw Error('上传失败，请选择有效图片')
+        if (!res.ok) throw Error('上传失败，请检查登录状态和图片格式（HTTP ' + res.status + '）')
         const asset = await res.json()
         ;(main ? setFiles : setRefs)((v) => [...v, asset])
       }
     } catch (e) {
-      notify(e instanceof Error ? e.message : '上传失败')
+      fail({ error: e instanceof Error ? e.message : '上传失败' })
     } finally {
       setUploading(false)
     }
@@ -116,7 +130,8 @@ export default function Studio({
       login()
       return
     }
-    setError('')
+    setError(null)
+    notify('')
     setBusy(true)
     setPreview('')
     setResult(null)
@@ -134,18 +149,25 @@ export default function Studio({
         ),
         signal: controller.signal
       })
-      if (!response.ok)
-        throw Error(
-          response.status === 409
-            ? '已有任务生成中'
-            : response.status === 503
-              ? '服务器尚未配置 OpenAI 密钥和代理'
-              : '请求未成功，请检查登录状态和图片'
-        )
+      if (!response.ok) {
+        const reasons: Record<number, string> = {
+          400: '请检查提示词、图片和生成参数',
+          401: '登录已失效，请重新登录',
+          403: '请求被拒绝，请检查账号权限和访问域名',
+          409: '已有任务生成中',
+          413: '提交内容过大，请减少图片或缩短提示词',
+          503: '服务器尚未配置 OpenAI 密钥和代理'
+        }
+        return fail({
+          error: reasons[response.status] || (draft ? '作品保存失败' : '图片生成请求失败'),
+          diagnostics: 'HTTP ' + response.status
+        })
+      }
       if (draft) {
         const item = await response.json()
         sessionStorage.removeItem(bucket)
-        location.assign('/article?id=' + item.id)
+        notify('作品已保存，仅自己可见', 'success')
+        router.push('/article?id=' + item.id)
         return
       }
       const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
@@ -158,12 +180,13 @@ export default function Studio({
         buffer = messages.pop()!
         for (const message of messages) {
           const evt = JSON.parse(message.slice(6))
-          if (evt.error) throw Error(evt.error)
+          if (evt.error) return fail(evt)
           if (evt.preview) setPreview('data:image/png;base64,' + evt.preview)
           if (evt.id) {
             const res = await fetch('/api/articles/' + evt.id)
             if (!res.ok) throw Error('作品已保存，请在我的作品中查看')
             setResult(await res.json())
+            notify('图片已生成并保存到「我的作品」', 'success')
             sessionStorage.removeItem(bucket)
             return
           }
@@ -171,7 +194,7 @@ export default function Studio({
       }
       throw Error('连接中断，请到我的作品查看结果')
     } catch (e) {
-      if (!controller.signal.aborted) setError(e instanceof Error ? e.message : '网络错误')
+      if (!controller.signal.aborted) fail({ error: e instanceof Error ? e.message : '网络错误' })
     } finally {
       setBusy(false)
       setPreview('')
@@ -198,7 +221,8 @@ export default function Studio({
                 aria-pressed={draft === !!i}
                 onClick={() => {
                   setDraft(!!i)
-                  setError('')
+                  setError(null)
+                  notify('')
                 }}
               >
                 {text}
@@ -273,7 +297,13 @@ export default function Studio({
               </label>
             </div>
           )}
-          {error && <p className="warn">{error}</p>}
+          {error && (
+            <div className="warn studio-error" ref={errorPanel}>
+              <strong>{error.error}</strong>
+              {error.detail && <p>{error.detail}</p>}
+              {error.diagnostics && <small>{error.diagnostics}</small>}
+            </div>
+          )}
           {!enabled && !draft ? (
             <p className="sub mb-4">尚未配置 OpenAI 密钥，可先上传已有作品。</p>
           ) : !draft && user && !user.isCreator ? (

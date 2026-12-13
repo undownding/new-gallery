@@ -12,6 +12,32 @@ undici.fetch = async (url, init) => {
   assert.equal(String(url), 'https://api.openai.com/v1/images/' + (edit ? 'edits' : 'generations'))
   if (edit) {
     assert.ok(init.body.get('image[]').size)
+    const prompt = init.body.get('prompt')
+    if (prompt === 'Mock policy rejection') {
+      assert.equal(init.body.get('model'), 'gpt-image-2.6-flare')
+      assert.equal(init.body.get('size'), 'auto')
+      assert.equal(init.body.get('quality'), 'auto')
+      const error = {
+        code: 'moderation_blocked',
+        message:
+          'Your request was rejected by our safety system. ' +
+          prompt +
+          ' sk-fake-key data:image/png;base64,ABCD'
+      }
+      return new undici.Response('event: error\ndata: ' + JSON.stringify({ type: 'error', error }), {
+        headers: { 'content-type': 'text/event-stream', 'x-request-id': 'req_mock_policy' }
+      })
+    }
+    if (prompt === 'Mock invalid quality')
+      return undici.Response.json(
+        { error: { code: 'invalid_value', param: 'quality', message: 'Unsupported image quality.' } },
+        { status: 400 }
+      )
+    if (prompt === 'Mock invalid credentials')
+      return undici.Response.json(
+        { error: { code: 'invalid_api_key', message: 'Incorrect API key provided: test-sensitive-value' } },
+        { status: 401 }
+      )
     assert.equal(init.body.get('model'), 'gpt-image-2.6-sunburst')
   } else {
     assert.equal(JSON.parse(init.body).model, 'gpt-image-2.6-flare')

@@ -14,15 +14,18 @@ import {
   LogOut,
   ChevronDown,
   Menu,
-  KeyRound
+  KeyRound,
+  CircleCheck,
+  CircleAlert
 } from 'lucide-react'
 import type { User } from '@/lib/types'
+type Tone = 'info' | 'success' | 'error'
 type Account = {
   user: User | null
   login: () => void
   saved: string[]
   toggle: (id: string) => void
-  notify: (message: string) => void
+  notify: (message: string, tone?: Tone) => void
 }
 const account = createContext<Account>(null!)
 export const useAccount = () => useContext(account)
@@ -42,8 +45,7 @@ export function Avatar({ user }: { user: User }) {
 }
 export function Shell({ user, children }: { user: User | null; children: React.ReactNode }) {
   const [saved, setSaved] = useState<string[]>([])
-  const [message, setMessage] = useState(''),
-    timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [toast, setToast] = useState<{ message: string; tone: Tone } | null>(null)
   const [localAllowed, setLocalAllowed] = useState(false)
   const [light, setLight] = useState(false),
     [menu, setMenu] = useState(false),
@@ -55,11 +57,14 @@ export function Shell({ user, children }: { user: User | null; children: React.R
     params = useSearchParams(),
     view = params.get('view') || 'public'
   const key = 'bookmarks:' + (user?.id || 'guest')
-  function notify(value: string) {
-    if (timer.current) clearTimeout(timer.current)
-    setMessage(value)
-    timer.current = setTimeout(() => setMessage(''), 2400)
+  function notify(message: string, tone: Tone = 'info') {
+    setToast(message ? { message, tone } : null)
   }
+  useEffect(() => {
+    if (!toast) return
+    const timer = setTimeout(() => setToast(null), toast.tone === 'error' ? 5000 : 2400)
+    return () => clearTimeout(timer)
+  }, [toast])
   useEffect(() => {
     setLocalAllowed(['localhost', '127.0.0.1'].includes(location.hostname) && location.protocol === 'http:')
     setLight(document.documentElement.dataset.theme === 'light')
@@ -217,9 +222,16 @@ export function Shell({ user, children }: { user: User | null; children: React.R
           )}
         </div>
       </dialog>
-      {message && (
-        <div role="status" className="toast">
-          {message}
+      {toast && (
+        <div role={toast.tone === 'error' ? 'alert' : 'status'} className={'toast ' + toast.tone}>
+          {toast.tone === 'success' && <CircleCheck size={18} aria-hidden />}
+          {toast.tone === 'error' && <CircleAlert size={18} aria-hidden />}
+          <span>{toast.message}</span>
+          {toast.tone === 'error' && (
+            <button type="button" aria-label="关闭提示" onClick={() => setToast(null)}>
+              <X size={16} />
+            </button>
+          )}
         </div>
       )}
     </account.Provider>

@@ -499,22 +499,73 @@ nav a.selected:after {
 .warn {
   color: #ed916e;
   margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+.studio-error {
+  --warning: #ffac91;
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  color: var(--warning);
+  border: 1px solid color-mix(in srgb, var(--warning) 32%, transparent);
+  background: color-mix(in srgb, var(--warning) 6%, transparent);
+}
+html[data-theme='light'] .studio-error {
+  --warning: #a23717;
+}
+.studio-error p {
+  color: var(--txt);
+  font-size: 13px;
+}
+.studio-error small {
+  color: var(--muted);
+  font: 12px/1.6 ui-monospace, monospace;
 }
 .toast {
   position: fixed;
   z-index: 100;
-  bottom: 8%;
+  bottom: max(5%, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   padding: 10px 22px;
-  text-align: center;
-  min-width: max-content;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: min(92vw, 460px);
+  overflow-wrap: anywhere;
   box-shadow: 0 4px 28px #0003;
   background: var(--txt);
   color: var(--bg);
   border-radius: 24px;
   font-weight: 500;
   pointer-events: none;
+}
+.toast.success {
+  background: #b5f4dd;
+  color: #0a4635;
+}
+.toast.error {
+  padding: 10px 12px 10px 16px;
+  background: #ffe2d8;
+  color: #802912;
+  border-radius: 16px;
+}
+@media (max-width: 850px) {
+  .toast.error,
+  .toast.success {
+    top: calc(12px + env(safe-area-inset-top));
+    bottom: auto;
+  }
+}
+.toast button {
+  pointer-events: auto;
+  padding: 6px;
+  border-radius: 50%;
+}
+.toast button:hover {
+  background: #80291215;
 }
 .login-modal {
   margin: auto;

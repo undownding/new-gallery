@@ -141,6 +141,7 @@ try {
   await page.locator('textarea').fill('自动验收，仅限测试副本')
   await page.getByText('保存作品', { exact: true }).click()
   await page.waitForURL('**/article?id=*')
+  await page.locator('.toast.success').getByText('作品已保存', { exact: false }).waitFor()
   await page.getByTitle('编辑标题').click()
   await page.getByLabel('作品标题').fill('测试')
   await page.getByText('保存', { exact: true }).click()
@@ -174,6 +175,7 @@ try {
       .catch(() => null),
     null
   )
+  await page.locator('.toast.success').getByText('图片已生成', { exact: false }).waitFor()
   await link.click()
   await page.getByText('以图创作').click()
   await page.waitForURL('**/generate?articleId=*&mode=remix')
@@ -191,6 +193,49 @@ try {
   )
   assert.deepEqual(errors, [])
   console.log('Mock OpenAI generation and reference editing passed')
+  await link.click()
+  await page.getByText('做同款').click()
+  await page.waitForURL('**/generate?articleId=*&mode=reuse')
+  await page.waitForLoadState('networkidle')
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.equal(await page.locator('.thumbs img').count(), 1)
+  const inline = page.locator('.studio-error')
+  for (const [prompt, summary, detail] of [
+    ['Mock policy rejection', '内容审核未通过', /safety system.*moderation_blocked/],
+    ['Mock invalid quality', '拒绝了请求', /Unsupported image quality.*HTTP 400.*invalid_value.*quality/],
+    ['Mock invalid credentials', '密钥无效', /HTTP 401.*invalid_api_key/]
+  ]) {
+    await page.locator('textarea').fill(prompt)
+    await page.getByText('生成图片', { exact: true }).click()
+    const toast = page.locator('.toast.error')
+    await toast.waitFor()
+    assert.ok((await toast.textContent()).includes(summary))
+    const message = await inline.textContent()
+    assert.match(message, detail)
+    assert.match(message, /诊断号 [a-f0-9]{8}/)
+    assert.doesNotMatch(message, /sk-fake|data:image|Mock policy rejection|test-sensitive-value/)
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    assert(
+      await toast.evaluate(
+        (el) => el.getBoundingClientRect().left >= 0 && el.getBoundingClientRect().right <= innerWidth
+      )
+    )
+    if (prompt === 'Mock policy rejection')
+      await page.screenshot({ path: '/tmp/gallery-studio-feedback.png' })
+    await toast.getByRole('button', { name: '关闭提示' }).click()
+    await toast.waitFor({ state: 'hidden' })
+    assert.equal(await inline.textContent(), message)
+  }
+  await page.locator('select').first().selectOption('gpt-image-2.6-sunburst')
+  await page.locator('textarea').fill('Test successful retry')
+  await page.getByText('生成图片', { exact: true }).click()
+  await link.waitFor()
+  assert.equal(await inline.count(), 0)
+  assert(await page.locator('.toast.success').isVisible())
+  assert.deepEqual(errors, [])
+  console.log(
+    'Reuse, stream rejection, HTTP errors, redaction, persistent inline details and success toast passed'
+  )
 } finally {
   await browser?.close()
   db?.close()

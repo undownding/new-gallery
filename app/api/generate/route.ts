@@ -1,6 +1,6 @@
 import { viewer, sameOrigin } from '@/lib/auth'
 import { assetFor, createWork, storeImage } from '@/lib/db'
-import { render } from '@/lib/image-api'
+import { render, imageFailure, ImageRejection, type ImageTrace } from '@/lib/image-api'
 import { models, sizes, quality } from '@/lib/types'
 export const maxDuration = 660
 const running = new Set<string>()
@@ -30,36 +30,60 @@ export async function POST(req: Request) {
   if (running.has(user.id)) return new Response(null, { status: 409 })
   running.add(user.id)
   const { model, prompt, size } = body
+  const started = Date.now()
+  const trace: ImageTrace = { stage: 'proxy' }
   const stream = new ReadableStream({
     async start(controller) {
       const send = (event: object) =>
         controller.enqueue(new TextEncoder().encode('data: ' + JSON.stringify(event) + '\n\n'))
       try {
         send({ status: 'started' })
-        for await (const frame of render({ model, prompt, size, quality: body.quality }, refs, req.signal)) {
+        for await (const frame of render(
+          { model, prompt, size, quality: body.quality },
+          refs,
+          req.signal,
+          trace
+        )) {
           if (!frame.done) {
             send({ preview: frame.data })
             continue
           }
+          trace.stage = 'save'
           const asset = await storeImage(Buffer.from(frame.data, 'base64'), user.id)
           const id = await createWork(user, prompt, [asset], refs)
           send({ id })
           return
         }
-        send({ error: '模型未返回图片，请调整提示词后重试。' })
+        trace.code = 'incomplete_stream'
+        throw Error('No final image')
       } catch (error) {
-        const code = error instanceof Error ? error.message : ''
-        if (!req.signal.aborted)
-          send({
-            error:
-              code === '401'
-                ? 'OpenAI 密钥无效'
-                : code === '429'
-                  ? '请求过于频繁或额度不足'
-                  : code === '400'
-                    ? '请求被拒绝，请检查提示词、尺寸与参考图'
-                    : '生成失败，请检查代理、模型权限或稍后重试。'
+        if (req.signal.aborted) return
+        const message = imageFailure(trace, error)
+        const id = crypto.randomUUID().slice(0, 8)
+        console.error(
+          'image_generation_failed',
+          JSON.stringify({
+            id,
+            ...trace,
+            endpoint: refs.length ? 'edits' : 'generations',
+            model,
+            size,
+            quality: body.quality,
+            references: refs.length,
+            elapsedMs: Date.now() - started
           })
+        )
+        const details = [
+          trace.status && trace.status >= 400 ? 'HTTP ' + trace.status : null,
+          trace.code,
+          trace.param && '参数 ' + trace.param,
+          '诊断号 ' + id
+        ].filter(Boolean)
+        send({
+          error: message,
+          detail: error instanceof ImageRejection ? error.message : undefined,
+          diagnostics: details.join(' · ')
+        })
       } finally {
         running.delete(user.id)
         controller.close()
