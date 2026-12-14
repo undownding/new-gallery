@@ -50,7 +50,7 @@ export default function Gallery({ items, scope }: { items: Work[]; scope: 'publi
   const [edits, setEdits] = useState<Record<string, Work>>({})
   const [query, setQuery] = useState(''),
     [category, setCategory] = useState('全部'),
-    [sort, setSort] = useState(scope === 'public' ? 0 : 1)
+    [sort, setSort] = useState(1)
   const [small, setSmall] = useState(false),
     [width, setWidth] = useState(1440),
     [limit, setLimit] = useState(24)
